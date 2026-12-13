@@ -1460,7 +1460,7 @@ class Handler(BaseHTTPRequestHandler):
             if chat_message or path == "/api/agent/chats":
                 import agent_runtime
                 task_id = agent_runtime.start_task(
-                    body.get("prompt", ""), body.get("provider", "codex"), model=body.get("model"), effort=body.get("effort"),
+                    body.get("prompt", ""), "codex", model=body.get("model"), effort=body.get("effort"),
                     chat_id=int(chat_message[1]) if chat_message else None, work_mode=body.get("work_mode", "confirm"),
                 )
                 task = agent_runtime.get_task(task_id)

@@ -1204,11 +1204,10 @@ function renderChatControls({preferChat = false, changeProvider = false, changeM
   const currentStep = steps.find(step => step.status === 'inProgress');
   chatPlanJump.querySelector('span').textContent = steps.length
     ? `План · ${steps.filter(step => step.status === 'completed').length} из ${steps.length}${currentStep ? ` · ${currentStep.step}` : ''}` : '';
-  const connections = catalog.filter(item => item.connected);
-  const desired = (active || preferChat) && last ? last.provider : providerSelect.value;
-  const selectedProvider = connections.find(item => providerId(item) === desired) || connections.find(item => providerId(item) === 'codex') || connections[0];
-  replaceOptions(providerSelect, connections.length ? connections.map(item => [providerId(item),item.label]) :
-    [['','Нет подключений']], selectedProvider ? providerId(selectedProvider) : '');
+  const selectedProvider = catalog.find(item => item.provider === 'codex' && item.connected);
+  providerSelect.disabled = true;
+  replaceOptions(providerSelect, [[selectedProvider ? 'codex' : '', selectedProvider ? 'Codex' : 'Codex не подключён']],
+    selectedProvider ? 'codex' : '');
   const models = selectedProvider?.models || [];
   const desiredModel = (active || preferChat) && last?.provider === providerIdSafe(selectedProvider) && !changeModel
     ? (last.requested_model || last.model) : changeProvider ? '' : modelSelect.value;
@@ -1221,7 +1220,6 @@ function renderChatControls({preferChat = false, changeProvider = false, changeM
     ? (last.requested_model ? last.requested_effort : last.effort) : effortSelect.value;
   replaceOptions(effortSelect,[['','Рассуждение: авто'], ...options.map(value => [value,effortNames[value] || value])],
     options.includes(desiredEffort) ? desiredEffort : '');
-  providerSelect.disabled = active || sendingChat;
   const stopping = last?.status === 'stopping' || stoppingTask === last?.id;
   modelSelect.disabled = !models.length || sendingChat || changingModel || stopping;
   effortSelect.disabled = !options.length || sendingChat || changingModel || stopping;
@@ -1828,7 +1826,7 @@ chatForm.onsubmit = async event => {
   event.preventDefault();
   const prompt = chatPrompt.value.trim();
   if (!prompt || chatActive() || sendingChat) return;
-  const payload = {prompt,provider:providerSelect.value,model:modelSelect.value,effort:effortSelect.value,work_mode:workModeSelect.value};
+  const payload = {prompt,provider:'codex',model:modelSelect.value,effort:effortSelect.value,work_mode:workModeSelect.value};
   const sourceChat = chatId;
   sendingChat = true;
   renderChatControls();
