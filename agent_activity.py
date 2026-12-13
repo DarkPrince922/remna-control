@@ -12,6 +12,7 @@ CURRENT_TOOL = ContextVar("current_agent_tool", default=None)
 
 
 TOOL_LABELS = {
+    "web_search": "Поиск в интернете",
     "list_servers": "Каталог серверов",
     "check_ssh": "Проверка SSH",
     "ssh_run": "Команда SSH",
