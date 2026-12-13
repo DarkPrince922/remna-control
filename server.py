@@ -534,7 +534,7 @@ def _connection_from_row(row, include_secret=False):
     item["models"] = json.loads(item.pop("models_json"))
     item["has_api_key"] = bool(config.get("api_key"))
     item["account"] = config.get("email", "")
-    item["connected"] = bool(config.get("refresh_token") or config.get("api_key"))
+    item["connected"] = bool((config.get("refresh_token") and not config.get("reauth_required")) or config.get("api_key"))
     if item["provider"] == "codex":
         item["model"] = config.get("selected_model") or ""
     if include_secret:
@@ -1315,7 +1315,10 @@ class Handler(BaseHTTPRequestHandler):
             record = _codex_record()
             with CODEX_OAUTH_LOCK:
                 result = dict(CODEX_OAUTH_RESULT)
-            return self.send_json(200, {"connected": bool(record and record["config"].get("refresh_token")), "account": record["config"].get("email", "") if record else "", "selected_model":record["config"].get("selected_model","") if record else "", "auth": result})
+            config = record["config"] if record else {}
+            return self.send_json(200, {"connected": bool(config.get("refresh_token") and not config.get("reauth_required")),
+                "reauth_required": bool(config.get("reauth_required")), "account": config.get("email", ""),
+                "selected_model":config.get("selected_model",""), "auth": result})
         if path == "/api/ai/codex/models":
             try:
                 record = _codex_record()

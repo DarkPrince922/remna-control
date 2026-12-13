@@ -1110,6 +1110,7 @@ async function loadCodexStatus() {
     const busy = ['pending','processing'].includes(status.auth?.status);
     const current = connections.find(item => item.provider === 'codex');
     $('#codex-status').textContent = status.connected ? `Подключён${status.account ? ` · ${status.account}` : ''}`
+      : status.reauth_required ? 'Сеанс истёк · войди через ChatGPT заново'
       : status.auth?.status === 'error' ? status.auth.message : 'Не подключён';
     $('#codex-connect').textContent = busy ? 'Ожидаю подтверждение…' : status.connected ? 'Переподключить' : 'Подключить Codex';
     $('#codex-connect').disabled = busy;

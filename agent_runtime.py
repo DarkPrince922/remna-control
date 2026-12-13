@@ -265,6 +265,8 @@ def _provider_connection(provider):
             connection = None
     else:
         connection = None
+    if connection and connection["provider"] == "codex" and connection["config"].get("reauth_required"):
+        raise ValueError("Вход Codex устарел. Открой «Подключения → Codex» и войди через ChatGPT заново.")
     if not connection or not connection["connected"]:
         raise ValueError("Выбери подключённого провайдера ИИ")
     return connection
@@ -382,9 +384,20 @@ def _refresh_access_token(config):
     with CODEX_REFRESH_LOCK:
         latest=core._codex_record()
         if latest: config=latest['config']
+        if config.get('reauth_required') or not config.get('refresh_token'):
+            raise ValueError('Вход Codex устарел. Открой «Подключения → Codex» и войди через ChatGPT заново.')
         if config.get('access_token') and int(config.get('expires_at',0))>_time.time()+180: return config
         form=urllib.parse.urlencode({'grant_type':'refresh_token','client_id':config['client_id'],'refresh_token':config['refresh_token'],'resource':'https://api.openai.com/v1'}).encode()
-        tokens=core._http_json('https://auth.openai.com/api/accounts/oauth/token','POST',form,{'Content-Type':'application/x-www-form-urlencoded'})
+        try:
+            tokens=core._http_json('https://auth.openai.com/api/accounts/oauth/token','POST',form,{'Content-Type':'application/x-www-form-urlencoded'})
+        except RuntimeError as exc:
+            if 'invalid_grant' not in str(exc):
+                raise
+            for key in ('access_token','refresh_token','id_token','expires_at','scopes'):
+                config.pop(key,None)
+            config['reauth_required']=True
+            core._save_codex(config)
+            raise ValueError('Вход Codex устарел. Открой «Подключения → Codex» и войди через ChatGPT заново.') from exc
         if not tokens.get('access_token') or not tokens.get('refresh_token'): raise RuntimeError('OpenAI не вернул новую пару токенов')
         config.update(tokens); config['expires_at']=int(_time.time())+int(tokens.get('expires_in',3600))
         core._save_codex(config)
