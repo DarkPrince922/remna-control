@@ -152,6 +152,10 @@ def scoped_token(task_id):
     return hmac.digest(SCOPED_TOKEN_KEY, str(task_id).encode(), "sha256").hex()
 
 
+def scoped_chat_token(chat_id):
+    return hmac.digest(SCOPED_TOKEN_KEY, f"chat:{chat_id}".encode(), "sha256").hex()
+
+
 def available_tools(task_id):
     tools = TOOLS
     metadata_only = READ_ONLY_TOOLS | {WORK_PLAN_TOOL["name"]}
@@ -738,11 +742,23 @@ def handle_http(handler, body):
     origin=handler.headers.get("Origin","")
     if not valid_origin(origin): return handler.send_json(403,{"error":"Invalid MCP Origin"})
     supplied=handler.headers.get("Authorization","")
-    task_raw=urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query).get("task_id",[""])[0]
+    query=urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query)
+    task_raw=query.get("task_id",[""])[0]
+    chat_raw=query.get("chat_id",[""])[0]
     task_id=int(task_raw) if task_raw.isascii() and task_raw.isdigit() and len(task_raw) <= 18 else None
-    expected=scoped_token(task_id) if task_id else _mcp_token(False)
+    chat_id=int(chat_raw) if chat_raw.isascii() and chat_raw.isdigit() and len(chat_raw) <= 18 else None
+    if task_id and chat_id: return handler.send_json(400,{"error":"Choose one MCP scope"})
+    expected=scoped_chat_token(chat_id) if chat_id else scoped_token(task_id) if task_id else _mcp_token(False)
     token=supplied[7:] if supplied.lower().startswith("bearer ") else ""
     if not expected or not token.isascii() or not hmac.compare_digest(token,expected): return handler.send_json(401,{"error":"MCP bearer token required"})
+    if chat_id:
+        with core.db() as conn:
+            row=conn.execute("""SELECT id FROM agent_tasks WHERE chat_id=? AND status IN ('running','waiting_approval')
+                                ORDER BY id DESC LIMIT 1""", (chat_id,)).fetchone()
+            if not row and body.get("method") != "tools/call":
+                row=conn.execute("SELECT id FROM agent_tasks WHERE chat_id=? ORDER BY id DESC LIMIT 1", (chat_id,)).fetchone()
+        if not row: return handler.send_json(409,{"error":"No active task in this chat"})
+        task_id=row["id"]
     external_task=False
     if task_id is None and body.get("method")=="tools/call" and (body.get("params",{}).get("name") in {"ssh_run","remnawave_change","cloudflare_upsert_a_record"}):
         name=body.get("params",{}).get("name")

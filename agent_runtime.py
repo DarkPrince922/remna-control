@@ -30,6 +30,8 @@ TASK_LOCK=threading.Lock()
 CODEX_REFRESH_LOCK=threading.Lock()
 ACTIVE=set()
 STOP_REQUESTS = set()
+CHAT_PROCS = {}
+MAX_IDLE_CODEX_PROCS = 3
 MAX_TASK_SECONDS=1800
 PROVISIONING_SECONDS = 5400
 PROVISIONING_INSTRUCTIONS = (
@@ -117,6 +119,41 @@ class TaskStopped(Exception):
     pass
 
 
+def _close_codex_proc(proc):
+    try:
+        proc.terminate(); proc.wait(timeout=3)
+    except Exception:
+        try: proc.kill(); proc.wait(timeout=3)
+        except Exception: pass
+    for stream in (proc.stdin, proc.stdout):
+        try: stream.close()
+        except Exception: pass
+
+
+def _take_chat_proc(chat_id, access_token, thread_id, work_mode, mode):
+    with TASK_LOCK:
+        session = CHAT_PROCS.pop(chat_id, None)
+    if not session:
+        return None
+    if (session['proc'].poll() is None and session['access_token'] == access_token
+            and session['thread_id'] == thread_id and session['work_mode'] == work_mode
+            and session['mode'] == mode):
+        return session['proc']
+    _close_codex_proc(session['proc'])
+    return None
+
+
+def _retain_chat_proc(chat_id, proc, access_token, thread_id, work_mode, mode):
+    session = {'proc':proc, 'access_token':access_token, 'thread_id':thread_id,
+               'work_mode':work_mode, 'mode':mode, 'last_used':time.monotonic()}
+    with TASK_LOCK:
+        CHAT_PROCS[chat_id] = session
+        victims = sorted(CHAT_PROCS, key=lambda key: CHAT_PROCS[key]['last_used'])[:-MAX_IDLE_CODEX_PROCS]
+        expired = [CHAT_PROCS.pop(key)['proc'] for key in victims]
+    for old_proc in expired:
+        _close_codex_proc(old_proc)
+
+
 def _is_stopping(task_id):
     with TASK_LOCK:
         return task_id in STOP_REQUESTS
@@ -178,6 +215,9 @@ def delete_chat(chat_id):
         conn.execute("DELETE FROM agent_approvals WHERE task_id IN (SELECT id FROM agent_tasks WHERE chat_id=?)", (chat_id,))
         conn.execute("DELETE FROM agent_tasks WHERE chat_id=?", (chat_id,))
         conn.execute("DELETE FROM agent_chats WHERE id=?", (chat_id,))
+        session = CHAT_PROCS.pop(chat_id, None)
+    if session:
+        _close_codex_proc(session['proc'])
     shutil.rmtree(AGENT_ROOT/'chats'/str(chat_id), ignore_errors=True)
     return True
 
@@ -429,7 +469,7 @@ def _await_response(proc, req_id, deadline, task_id, on_event=None):
 
 
 def _run_task(task_id,prompt):
-    proc=None
+    proc=None; keep_proc=False
     try:
         _check_stop(task_id)
         _update_task(task_id,status='running')
@@ -444,11 +484,11 @@ def _run_task(task_id,prompt):
         _check_stop(task_id)
         deploying=bool(task and task["mode"]==PROVISIONING_MODE)
         token=config['access_token']
-        mcp_token=mcp_runtime.scoped_token(task_id)
+        mcp_token=mcp_runtime.scoped_chat_token(task['chat_id'])
         chat_dir=AGENT_ROOT/'chats'/str(task['chat_id'])
         chat_dir.mkdir(parents=True,exist_ok=True,mode=0o700); os.chmod(chat_dir,0o700)
         WORK_ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
-        mcp_url=f'http://127.0.0.1:8765/mcp?task_id={task_id}'
+        mcp_url=f'http://127.0.0.1:8765/mcp?chat_id={task["chat_id"]}'
         # ssh_run reaches MCP so the panel can ask for approval of the exact command.
         task_config = f'''web_search = "live"
 [features]
@@ -492,20 +532,12 @@ approval_mode = "approve"
 '''
         (chat_dir/'config.toml').write_text(task_config, encoding='utf-8')
         os.chmod(chat_dir/'config.toml',0o600)
-        env={key:os.environ[key] for key in ('PATH','HOME','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR') if key in os.environ}
-        env.update({'CODEX_HOME':str(chat_dir),'ACCESS_TOKEN':token,'REMNA_MCP_TOKEN':mcp_token,'CODEX_DISABLE_UPDATE_CHECK':'1','CODEX_ANALYTICS':'0','HTTPS_PROXY':'http://127.0.0.1:8767','https_proxy':'http://127.0.0.1:8767','NO_PROXY':'127.0.0.1,localhost,::1','no_proxy':'127.0.0.1,localhost,::1'})
-        cmd=[binary,'app-server','--listen','stdio://','-c','model_provider="openai_chatgpt_plan"','-c','model_providers.openai_chatgpt_plan.name="ChatGPT plan"','-c','model_providers.openai_chatgpt_plan.base_url="https://api.openai.com/v1"','-c','model_providers.openai_chatgpt_plan.env_key="ACCESS_TOKEN"','-c','model_providers.openai_chatgpt_plan.wire_api="responses"','-c','model_providers.openai_chatgpt_plan.requires_openai_auth=false','-c','model_providers.openai_chatgpt_plan.supports_websockets=false','-c','model_providers.openai_chatgpt_plan.supports_standalone_web_search=true']
-        proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,cwd=str(WORK_ROOT),bufsize=0)
+        model, effort = _activate_settings(task_id)
+        previous_thread = _previous_codex_thread(task)
+        proc = _take_chat_proc(task['chat_id'], token, previous_thread, task['work_mode'], task['mode'])
+        reused = proc is not None
         task_started = time.monotonic()
         deadline = task_started + (PROVISIONING_SECONDS if deploying else MAX_TASK_SECONDS)
-        initialize = {"clientInfo": {"name": "remna_control", "title": "Remna Control", "version": "1.0.0"}}
-        if task["work_mode"] == "plan":
-            initialize["capabilities"] = {"experimentalApi": True}
-        _request(proc, {"method": "initialize", "id": 0, "params": initialize})
-        _await_response(proc,0,deadline,task_id)
-        _request(proc,{'method':'initialized','params':{}})
-        _request(proc, {"method":"skills/extraRoots/set", "id":1, "params":{"extraRoots":[str(SKILLS_ROOT)]}})
-        _await_response(proc,1,deadline,task_id)
 
         def handle_mcp_status(message):
             params = message.get("params") or {}
@@ -515,15 +547,28 @@ approval_mode = "approve"
             if phase and (not previous_thread or phase == "mcp_failed"):
                 agent_activity.record(task_id, phase)
 
-        model, effort = _activate_settings(task_id)
-        previous_thread = _previous_codex_thread(task)
-        if previous_thread:
-            _request(proc, {'method':'thread/resume','id':2,'params':{'threadId':previous_thread,'excludeTurns':True}})
+        if reused:
+            thread_id = previous_thread
         else:
-            agent_activity.record(task_id, "connecting_mcp")
-            _request(proc,{'method':'thread/start','id':2,'params':{'model':model,'cwd':str(WORK_ROOT),'approvalPolicy':'never','sandbox':'read-only','serviceName':'remna-control'}})
-        thread=_await_response(proc,2,deadline,task_id,handle_mcp_status)
-        thread_id=thread.get('thread',{}).get('id','')
+            env={key:os.environ[key] for key in ('PATH','HOME','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR') if key in os.environ}
+            env.update({'CODEX_HOME':str(chat_dir),'ACCESS_TOKEN':token,'REMNA_MCP_TOKEN':mcp_token,'CODEX_DISABLE_UPDATE_CHECK':'1','CODEX_ANALYTICS':'0','HTTPS_PROXY':'http://127.0.0.1:8767','https_proxy':'http://127.0.0.1:8767','NO_PROXY':'127.0.0.1,localhost,::1','no_proxy':'127.0.0.1,localhost,::1'})
+            cmd=[binary,'app-server','--listen','stdio://','-c','model_provider="openai_chatgpt_plan"','-c','model_providers.openai_chatgpt_plan.name="ChatGPT plan"','-c','model_providers.openai_chatgpt_plan.base_url="https://api.openai.com/v1"','-c','model_providers.openai_chatgpt_plan.env_key="ACCESS_TOKEN"','-c','model_providers.openai_chatgpt_plan.wire_api="responses"','-c','model_providers.openai_chatgpt_plan.requires_openai_auth=false','-c','model_providers.openai_chatgpt_plan.supports_websockets=false','-c','model_providers.openai_chatgpt_plan.supports_standalone_web_search=true']
+            proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,cwd=str(WORK_ROOT),bufsize=0)
+            initialize = {"clientInfo": {"name": "remna_control", "title": "Remna Control", "version": "1.0.0"}}
+            if task["work_mode"] == "plan":
+                initialize["capabilities"] = {"experimentalApi": True}
+            _request(proc, {"method": "initialize", "id": 0, "params": initialize})
+            _await_response(proc,0,deadline,task_id)
+            _request(proc,{'method':'initialized','params':{}})
+            _request(proc, {"method":"skills/extraRoots/set", "id":1, "params":{"extraRoots":[str(SKILLS_ROOT)]}})
+            _await_response(proc,1,deadline,task_id)
+            if previous_thread:
+                _request(proc, {'method':'thread/resume','id':2,'params':{'threadId':previous_thread,'excludeTurns':True}})
+            else:
+                agent_activity.record(task_id, "connecting_mcp")
+                _request(proc,{'method':'thread/start','id':2,'params':{'model':model,'cwd':str(WORK_ROOT),'approvalPolicy':'never','sandbox':'read-only','serviceName':'remna-control'}})
+            thread=_await_response(proc,2,deadline,task_id,handle_mcp_status)
+            thread_id=thread.get('thread',{}).get('id','')
         if not thread_id:
             raise RuntimeError('Codex не вернул ID чата')
         _update_task(task_id,thread_id=thread_id)
@@ -564,7 +609,7 @@ approval_mode = "approve"
                 }}
             _request(proc, {"method":"turn/start", "id":request_id, "params":params})
 
-        request_id = 3
+        request_id = task_id * 1000 + 3
         instructions += "\n\n" + "\n".join((CHAT_REPORTING, WORKFLOW_INSTRUCTIONS, WORK_MODES[work_mode]))
         if previous_thread:
             turn_input = WORK_MODES[work_mode] + '\n\n' + prompt
@@ -698,17 +743,18 @@ approval_mode = "approve"
         else:
             raise TimeoutError("Задача Codex превысила лимит времени")
         _update_task(task_id, status='completed')
+        keep_proc = True
     except TaskStopped:
         pass
     except Exception as exc:
         _update_task(task_id, status='error', error=f'{type(exc).__name__}: {str(exc)[:2000]}')
     finally:
-        if proc:
-            try: proc.terminate(); proc.wait(timeout=3)
-            except Exception:
-                try: proc.kill()
-                except Exception: pass
         mcp_runtime.resume_tools(task_id)
+        if proc:
+            if keep_proc and proc.poll() is None:
+                _retain_chat_proc(task['chat_id'], proc, token, thread_id, task['work_mode'], task['mode'])
+            else:
+                _close_codex_proc(proc)
         with TASK_LOCK:
             stopping = task_id in STOP_REQUESTS
             if not stopping:
