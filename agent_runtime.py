@@ -507,7 +507,6 @@ def _run_task(task_id,prompt):
 [features]
 shell_tool = false
 unified_exec = false
-standalone_web_search = true
 
 [mcp_servers.remna_control]
 url = "{mcp_url}"
@@ -565,7 +564,7 @@ approval_mode = "approve"
         else:
             env={key:os.environ[key] for key in ('PATH','HOME','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR') if key in os.environ}
             env.update({'CODEX_HOME':str(chat_dir),'ACCESS_TOKEN':token,'REMNA_MCP_TOKEN':mcp_token,'CODEX_DISABLE_UPDATE_CHECK':'1','CODEX_ANALYTICS':'0','HTTPS_PROXY':'http://127.0.0.1:8767','https_proxy':'http://127.0.0.1:8767','NO_PROXY':'127.0.0.1,localhost,::1','no_proxy':'127.0.0.1,localhost,::1'})
-            cmd=[binary,'app-server','--listen','stdio://','-c','model_provider="openai_chatgpt_plan"','-c','model_providers.openai_chatgpt_plan.name="ChatGPT plan"','-c','model_providers.openai_chatgpt_plan.base_url="https://api.openai.com/v1"','-c','model_providers.openai_chatgpt_plan.env_key="ACCESS_TOKEN"','-c','model_providers.openai_chatgpt_plan.wire_api="responses"','-c','model_providers.openai_chatgpt_plan.requires_openai_auth=false','-c','model_providers.openai_chatgpt_plan.supports_websockets=false','-c','model_providers.openai_chatgpt_plan.supports_standalone_web_search=true']
+            cmd=[binary,'app-server','--listen','stdio://','-c','model_provider="openai_chatgpt_plan"','-c','model_providers.openai_chatgpt_plan.name="ChatGPT plan"','-c','model_providers.openai_chatgpt_plan.base_url="https://api.openai.com/v1"','-c','model_providers.openai_chatgpt_plan.env_key="ACCESS_TOKEN"','-c','model_providers.openai_chatgpt_plan.wire_api="responses"','-c','model_providers.openai_chatgpt_plan.requires_openai_auth=false','-c','model_providers.openai_chatgpt_plan.supports_websockets=false']
             proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,cwd=str(WORK_ROOT),bufsize=0)
             initialize = {"clientInfo": {"name": "remna_control", "title": "Remna Control", "version": "1.0.0"}}
             if task["work_mode"] == "plan":
