@@ -1,0 +1,31 @@
+services:
+  remna-control:
+    build: .
+    container_name: remna-control
+    restart: unless-stopped
+    env_file: .env
+    network_mode: host
+    environment:
+      HOST: 127.0.0.1
+      PORT: 8765
+      DB_PATH: /data/data.sqlite3
+      CODEX_BIN: /opt/codex/bin/codex
+    volumes:
+      - remna-control-data:/data
+      - ${CODEX_RUNTIME_PATH:-/home/igor/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl}:/opt/codex:ro
+  remna-gateway:
+    image: caddy:2-alpine
+    profiles: [remote]
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - remna-control
+    environment:
+      PANEL_PUBLIC_ORIGIN: ${PANEL_PUBLIC_ORIGIN:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - remna-caddy-data:/data
+
+volumes:
+  remna-control-data:
+  remna-caddy-data:

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Remna Control</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="/vendor/icons/favicon.svg">
+  <link rel="stylesheet" href="/vendor/xterm/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/theme-init.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">К содержимому</a>
+  <aside class="sidebar" id="app-sidebar">
+    <button class="brand" type="button" data-go="dashboard">
+      <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#network"></use></svg></span>
+      <span class="brand-text"><b>Remna Control</b></span>
+    </button>
+    <nav class="navigation" aria-label="Разделы панели">
+      <div class="nav-group">
+        <p class="nav-label">Рабочая область</p>
+        <button type="button" class="nav-item" data-page="dashboard"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#layout-dashboard"></use></svg><span>Обзор</span></button>
+        <button type="button" class="nav-item" data-page="servers"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#server"></use></svg><span>Серверы</span></button>
+        <button type="button" class="nav-item" data-page="terminal"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#terminal"></use></svg><span>SSH-терминал</span></button>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Remnawave</p>
+        <button type="button" class="nav-item" data-page="nodes"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#network"></use></svg><span>Ноды</span></button>
+        <button type="button" class="nav-item" data-page="hosts"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#globe"></use></svg><span>Хосты</span></button>
+        <button type="button" class="nav-item" data-page="profiles"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#box"></use></svg><span>Профили</span></button>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Инструменты</p>
+        <button type="button" class="nav-item" data-page="tspu"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#radar"></use></svg><span>Проверка ТСПУ</span></button>
+        <button type="button" class="nav-item" data-page="automation"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#zap"></use></svg><span>Агент</span></button>
+        <button type="button" class="nav-item" data-page="settings"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plug"></use></svg><span>Подключения</span></button>
+      </div>
+    </nav>
+  </aside>
+  <main id="main-content" tabindex="-1">
+    <canvas class="terrain-background" id="terrain-background" aria-hidden="true"></canvas>
+    <div class="app-toolbar">
+      <div class="toolbar-location">
+        <button type="button" class="icon-btn mobile-nav-toggle" id="nav-toggle" aria-label="Меню" aria-expanded="false" aria-controls="app-sidebar"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#menu"></use></svg></button>
+        <span class="breadcrumb-root" id="view-group">Рабочая область</span><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#chevron-right"></use></svg><span class="current-location"><svg class="icon" aria-hidden="true"><use id="view-crumb-icon" href="/vendor/icons/sprite.svg#layout-dashboard"></use></svg><span id="view-crumb">Обзор</span></span>
+      </div>
+      <div class="toolbar-controls">
+      <label class="theme-control">
+        <svg class="icon" aria-hidden="true"><use id="theme-icon" href="/vendor/icons/sprite.svg#moon"></use></svg>
+        <select id="theme-select" aria-label="Цветовая тема">
+          <option value="light">Светлая</option>
+          <option value="dark">Графит</option>
+          <option value="night">Ночная</option>
+          <option value="system">Как в системе</option>
+        </select>
+        <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#chevron-down"></use></svg>
+      </label>
+      <form method="post" action="/logout">
+        <button type="submit" class="icon-btn logout-button" title="Выйти из панели" aria-label="Выйти из панели"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#power"></use></svg></button>
+      </form>
+      </div>
+    </div>
+    <header class="page-header">
+      <div class="page-identity"><span class="page-mark"><svg class="icon" aria-hidden="true"><use id="view-mark-icon" href="/vendor/icons/sprite.svg#layout-dashboard"></use></svg></span><div><h1 id="view-title" tabindex="-1">Обзор</h1><p id="view-subtitle">Состояние SSH-серверов и Remnawave.</p></div></div>
+      <div class="rw-actions page-actions">
+        <button class="secondary" id="dashboard-refresh"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#refresh-cw"></use></svg><span>Обновить</span></button>
+        <button class="primary hidden" id="add-open"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plus"></use></svg> Добавить сервер</button>
+        <button class="primary hidden" id="rw-create"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plus"></use></svg><span id="rw-create-label">Создать</span></button>
+      </div>
+    </header>
+    <section class="page-view" id="page-dashboard" aria-labelledby="view-title">
+      <div class="stats dashboard-stats">
+        <article class="stat"><div class="stat-top"><span>Серверы</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#server"></use></svg></span></div>
+          <strong id="dash-server-count">—</strong><small id="dash-server-note">В локальном каталоге</small></article>
+        <article class="stat"><div class="stat-top"><span>Доступно по SSH</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#terminal"></use></svg></span></div>
+          <strong id="dash-ssh-count">—</strong><small>По последней проверке</small><span class="stat-meter" id="dash-ssh-meter" aria-hidden="true"></span></article>
+        <article class="stat"><div class="stat-top"><span>Ноды онлайн</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#network"></use></svg></span></div>
+          <strong id="dash-node-count">—</strong><small id="dash-node-note">Подключены / всего</small><span class="stat-meter" id="dash-node-meter" aria-hidden="true"></span></article>
+        <article class="stat"><div class="stat-top"><span>Remnawave API</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#activity"></use></svg></span></div>
+          <strong id="rw-state" class="state">—</strong><small id="rw-message">Проверяю API…</small></article>
+      </div>
+      <article class="panel dashboard-panel">
+        <div class="section-head"><h2>Состояние серверов</h2><div class="rw-actions"><span class="vpn-state" id="vpn-state">VPN: проверка…</span></div></div>
+        <div class="table-wrap"><table class="data-table dashboard-table" role="table" aria-label="Состояние серверов"><thead role="rowgroup"><tr role="row"><th scope="col">Сервер</th><th scope="col">SSH</th><th scope="col">Система</th><th scope="col">Uptime</th><th scope="col">CPU / Load</th><th scope="col">RAM / Диск</th></tr></thead><tbody role="rowgroup" id="dashboard-server-list"></tbody></table><div class="empty" id="dashboard-empty" role="status">Загружаю состояние серверов…</div></div>
+      </article>
+      <article class="panel dashboard-panel remna-overview">
+        <div class="section-head"><h2><button class="table-link section-link" type="button" data-go="nodes">Ноды Remnawave <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#arrow-right"></use></svg></button></h2><div class="rw-actions overview-links">
+          <button type="button" class="secondary" data-go="hosts">Хосты <strong id="dash-host-count">—</strong></button>
+          <button type="button" class="secondary" data-go="profiles">Профили <strong id="dash-profile-count">—</strong></button>
+        </div></div>
+        <div class="node-cards" id="dashboard-nodes"></div>
+      </article>
+    </section>
+    <section class="page-view hidden" id="page-servers" aria-labelledby="view-title">
+      <article class="panel" id="servers">
+        <div class="section-head">
+          <span class="list-count" id="server-count" role="status"></span>
+          <div class="rw-actions">
+            <label class="search-control"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#search"></use></svg><input type="search" id="server-filter" aria-label="Поиск серверов" placeholder="Найти сервер"></label>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" role="table" aria-label="Инвентарь серверов"><thead role="rowgroup"><tr role="row"><th scope="col">Сервер</th><th scope="col">Роль</th><th scope="col">SSH</th><th scope="col">Заметки</th><th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody role="rowgroup" id="server-list"></tbody></table>
+          <div class="empty" id="empty"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#server"></use></svg><b id="server-empty-title">Пока серверов нет</b><span id="server-empty-detail">Добавь сервер, чтобы подключиться по SSH.</span><button class="secondary" id="empty-add">Добавить сервер</button></div>
+        </div>
+      </article>
+    </section>
+    <section class="page-view hidden" id="page-terminal" aria-label="SSH-терминал">
+      <div class="terminal-workspace">
+        <aside class="terminal-inventory" id="terminal-inventory" aria-label="Список SSH-серверов">
+          <div class="terminal-inventory-head"><h2>Серверы</h2><button type="button" class="icon-btn terminal-inventory-close" id="terminal-inventory-close" aria-label="Закрыть список серверов"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg></button></div>
+          <label class="search-control"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#search"></use></svg><input type="search" id="terminal-filter" aria-label="Поиск SSH-серверов" placeholder="Найти сервер"></label>
+          <div class="terminal-server-list" id="terminal-servers"></div>
+        </aside>
+        <article class="terminal-panel">
+          <div class="terminal-toolbar">
+            <div class="terminal-title-block">
+              <button type="button" class="icon-btn terminal-inventory-toggle" id="terminal-inventory-toggle" aria-label="Открыть список серверов" aria-expanded="false" aria-controls="terminal-inventory"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#server"></use></svg></button>
+              <div><h1 id="terminal-title" tabindex="-1">SSH-сессия</h1><p id="terminal-address">Сервер не выбран</p></div>
+            </div>
+            <div class="rw-actions">
+              <span class="terminal-state health-pill pending" id="terminal-state" role="status">Отключено</span>
+              <button type="button" class="secondary" id="terminal-connect" disabled><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#power"></use></svg> Подключить</button>
+              <button type="button" class="secondary hidden" id="terminal-close"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg> Отключить</button>
+            </div>
+          </div>
+          <div class="terminal-stage">
+            <div class="terminal-placeholder" id="terminal-placeholder">
+              <div class="terminal-placeholder-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#terminal"></use></svg></div>
+              <b>Выбери сервер</b>
+              <span>Открой интерактивную SSH-сессию из списка серверов.</span>
+            </div>
+            <div id="terminal-container" class="hidden"></div>
+          </div>
+          <div class="terminal-footer"><span>SSH</span><span id="terminal-size"></span></div>
+        </article>
+      </div>
+    </section>
+    <section class="page-view hidden" id="page-remnawave" aria-labelledby="view-title">
+      <article class="panel rw-panel">
+        <div class="section-head">
+          <nav class="section-nav" aria-label="Разделы Remnawave">
+            <button type="button" data-go="nodes">Ноды</button>
+            <button type="button" data-go="hosts">Хосты</button>
+            <button type="button" data-go="profiles">Профили</button>
+          </nav>
+          <div class="rw-actions list-tools">
+            <label class="search-control"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#search"></use></svg><input type="search" id="rw-filter" aria-label="Поиск по списку Remnawave" placeholder="Поиск по списку"></label>
+            <button class="icon-btn" id="rw-reload" aria-label="Обновить список" title="Обновить список"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#refresh-cw"></use></svg></button>
+          </div>
+        </div>
+        <p class="rw-hint" id="rw-hint"></p>
+        <div class="table-wrap"><table class="data-table rw-table" role="table" aria-labelledby="view-title"><thead role="rowgroup"><tr role="row"><th scope="col">Название</th><th scope="col">Параметры</th><th scope="col">UUID</th><th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody role="rowgroup" id="rw-list"></tbody></table><div class="empty" id="rw-empty" role="status">Загружаю данные Remnawave…</div></div>
+      </article>
+    </section>
+    <section class="page-view hidden" id="page-automation" aria-labelledby="chat-title">
+      <div class="chat-layout">
+        <aside class="chat-sidebar" id="chat-sidebar" aria-label="История чатов">
+          <div class="chat-sidebar-head">
+            <button class="chat-new" id="chat-new" type="button"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plus"></use></svg> Новый чат</button>
+            <button class="chat-icon-button chat-history-close" id="chat-history-close" type="button" aria-label="Закрыть историю"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg></button>
+          </div>
+          <label class="chat-search" for="chat-search">
+            <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#search"></use></svg>
+            <input id="chat-search" type="search" autocomplete="off" placeholder="Поиск чатов" aria-label="Поиск чатов">
+          </label>
+          <nav id="chat-history" class="chat-history" aria-label="Список чатов"></nav>
+        </aside>
+        <article class="chat-room" aria-label="Переписка">
+          <div class="chat-header">
+            <div class="chat-header-title">
+              <button class="chat-icon-button chat-history-toggle" id="chat-history-toggle" type="button" aria-label="Открыть историю чатов" aria-expanded="false" aria-controls="chat-sidebar"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#panel-left"></use></svg></button>
+              <h1 id="chat-title" tabindex="-1">Новый чат</h1>
+            </div>
+            <span class="chat-state hidden" id="chat-state" role="status"></span>
+          </div>
+          <div class="chat-transcript" id="chat-transcript" role="log" aria-label="Сообщения"></div>
+          <div class="chat-composer-area">
+            <button type="button" class="chat-plan-jump hidden" id="chat-plan-jump"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#activity"></use></svg><span></span></button>
+            <p class="chat-model-note hidden" id="chat-model-note" role="status"></p>
+            <form id="agent-task-form" class="chat-composer">
+              <textarea name="prompt" id="chat-prompt" rows="2" maxlength="12000" aria-label="Сообщение агенту" placeholder="Напиши, что нужно сделать…" required></textarea>
+              <div class="chat-composer-controls">
+                <div class="chat-options">
+                  <label class="chat-picker chat-mode-picker" id="chat-mode-picker">
+                    <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#shield-check"></use></svg>
+                    <select id="agent-work-mode" name="work_mode" aria-label="Режим работы агента">
+                      <option value="confirm">Подтверждения</option>
+                      <option value="auto">Авто</option>
+                      <option value="plan">План</option>
+                    </select>
+                    <svg class="icon chat-chevron" aria-hidden="true"><use href="/vendor/icons/sprite.svg#chevron-down"></use></svg>
+                  </label>
+                  <label class="chat-picker" title="Провайдер ИИ">
+                    <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plug"></use></svg>
+                    <select id="agent-provider" name="provider" aria-label="Провайдер ИИ"></select>
+                    <svg class="icon chat-chevron" aria-hidden="true"><use href="/vendor/icons/sprite.svg#chevron-down"></use></svg>
+                  </label>
+                  <label class="chat-picker" title="Модель">
+                    <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#box"></use></svg>
+                    <select id="agent-model" name="model" aria-label="Модель"></select>
+                    <svg class="icon chat-chevron" aria-hidden="true"><use href="/vendor/icons/sprite.svg#chevron-down"></use></svg>
+                  </label>
+                  <label class="chat-picker" id="chat-effort-picker" title="Уровень рассуждения">
+                    <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#activity"></use></svg>
+                    <select id="agent-effort" name="effort" aria-label="Уровень рассуждения"></select>
+                    <svg class="icon chat-chevron" aria-hidden="true"><use href="/vendor/icons/sprite.svg#chevron-down"></use></svg>
+                  </label>
+                </div>
+                <button class="chat-send" id="agent-submit" type="submit" disabled aria-label="Отправить сообщение" title="Отправить · Ctrl+Enter"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#arrow-right"></use></svg></button>
+                <button class="chat-stop hidden" id="agent-stop" type="button" aria-label="Остановить ответ" title="Остановить ответ"><span aria-hidden="true"></span></button>
+              </div>
+              <p class="chat-mode-help hidden" id="chat-mode-help"></p>
+            </form>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="page-view hidden" id="page-tspu" aria-labelledby="view-title">
+      <article class="panel tspu-panel">
+        <div class="section-head">
+          <div class="service-heading"><span class="service-mark check-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#radar"></use></svg></span><h2>Cheburcheck</h2></div>
+          <a class="secondary docs-link" href="https://cheburcheck.ru/kb/api" target="_blank" rel="noreferrer">Документация <svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#arrow-right"></use></svg></a>
+        </div>
+        <form id="tspu-form" class="tspu-form"><label>Сервер из каталога<select id="tspu-server"><option value="">Выбрать сервер…</option></select></label><label>Проверяемый IP<input id="tspu-target" inputmode="text" spellcheck="false" placeholder="203.0.113.10" required></label><button class="primary" id="tspu-submit">Проверить IP</button></form>
+        <p class="note">Для распределённых проб укажи токен Cheburcheck в разделе «Подключения».</p>
+      </article>
+      <div class="stats tspu-stats">
+        <article class="stat"><div class="stat-top"><span>Целевой IP</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#globe"></use></svg></span></div><strong id="tspu-ip" class="tspu-value">—</strong><small id="tspu-geo">Ожидает проверки</small></article>
+        <article class="stat"><div class="stat-top"><span>Списки блокировок</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#shield-check"></use></svg></span></div><strong id="tspu-lists" class="tspu-value">—</strong><small id="tspu-list-detail">—</small></article>
+        <article class="stat"><div class="stat-top"><span>Вердикты ТСПУ</span><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#activity"></use></svg></span></div><strong id="tspu-verdict" class="tspu-value">—</strong><small id="tspu-probe-detail">—</small></article>
+      </div>
+      <article class="panel dashboard-panel">
+        <div class="section-head"><h2>Точки проверки</h2><span class="list-count" id="tspu-time"></span></div>
+        <div class="table-wrap"><table class="data-table rw-table" role="table" aria-label="Точки проверки"><thead role="rowgroup"><tr role="row"><th scope="col">Регион / провайдер</th><th scope="col">Вердикты</th><th scope="col">Хоп ТСПУ</th><th scope="col">Хоп цели</th><th scope="col">Кэш</th></tr></thead><tbody role="rowgroup" id="tspu-results"></tbody></table><div class="empty" id="tspu-empty" role="status">Укажи IP и запусти проверку.</div></div>
+      </article>
+    </section>
+    <section class="page-view hidden" id="page-settings" aria-labelledby="view-title">
+      <div class="settings-grid">
+        <article class="panel settings-panel ai-settings">
+          <div class="section-head"><h2>Провайдеры ИИ</h2><button class="primary" id="ai-add"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plus"></use></svg> Добавить API</button></div>
+          <div class="ai-provider-card">
+            <div class="service-heading"><span class="service-mark openai-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#brand-openai"></use></svg></span><div><h3>Codex</h3><p id="codex-status">Проверяю подключение…</p></div></div>
+            <div class="ai-model-controls">
+              <span class="list-count" id="codex-catalog-status">Каталог моделей</span>
+              <button type="button" class="icon-btn" id="codex-models-load" title="Обновить каталог моделей" aria-label="Обновить каталог моделей"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#refresh-cw"></use></svg></button>
+            </div>
+            <div class="rw-actions"><button class="secondary" id="codex-connect">Подключить Codex</button><button class="secondary hidden" id="codex-disconnect">Отключить</button></div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table rw-table" role="table" aria-label="Подключения провайдеров ИИ"><thead role="rowgroup"><tr role="row"><th scope="col">Подключение</th><th scope="col">Base URL</th><th scope="col">Модели</th><th scope="col">Статус</th><th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody role="rowgroup" id="ai-connections-list"></tbody></table>
+            <div class="empty" id="ai-connections-empty">API-подключений пока нет.</div>
+          </div>
+        </article>
+        <article class="panel settings-panel infrastructure-settings">
+          <div class="section-head"><h2>Инфраструктура</h2></div>
+          <form id="cloudflare-connection-form"></form>
+          <form id="settings-form">
+            <div class="integration-grid">
+              <section class="integration-card">
+                <div class="service-heading"><span class="service-mark remna-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#network"></use></svg></span><div><h3>Remnawave</h3><p id="settings-remna-state">Проверяю…</p></div></div>
+                <label>URL панели<input name="remnawave_url" type="url" placeholder="https://panel.example.com" maxlength="500"></label>
+                <label>API-токен<input name="remnawave_token" type="password" autocomplete="new-password" placeholder="Пустое поле сохраняет токен"></label>
+                <label class="clear-setting"><input type="checkbox" name="clear_remnawave_token"> Очистить сохранённый токен</label>
+                <label>eGames cookie<input name="egames_cookie" type="password" autocomplete="new-password" placeholder="имя=значение"></label>
+                <label class="clear-setting"><input type="checkbox" name="clear_egames_cookie"> Очистить сохранённую cookie</label>
+              </section>
+              <section class="integration-card">
+                <div class="service-heading"><span class="service-mark cf-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#brand-cloudflare"></use></svg></span><div><h3>Cloudflare</h3><p id="cloudflare-status" role="status">Cloudflare не подключён</p></div></div>
+                <label>API-токен<input id="cloudflare-token" form="cloudflare-connection-form" name="token" type="password" autocomplete="new-password" maxlength="4103" placeholder="Вставь токен Cloudflare"></label>
+                <p class="note">Разрешения Zone → Zone → Read и Zone → DNS → Edit для нужной зоны.</p>
+                <div class="rw-actions">
+                  <button type="submit" form="cloudflare-connection-form" class="secondary" id="cloudflare-check" disabled><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#activity"></use></svg><span>Подключить</span></button>
+                  <button type="button" class="secondary hidden" id="cloudflare-remove">Удалить токен</button>
+                </div>
+              </section>
+              <section class="integration-card">
+                <div class="service-heading"><span class="service-mark check-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#radar"></use></svg></span><div><h3>Cheburcheck</h3><p id="settings-chebur-state">Проверяю…</p></div></div>
+                <label>API-токен<input name="cheburcheck_token" type="password" autocomplete="new-password" placeholder="Для распределённых проб ТСПУ"></label>
+                <label class="clear-setting"><input type="checkbox" name="clear_cheburcheck_token"> Очистить токен Cheburcheck</label>
+              </section>
+              <section class="integration-card">
+                <div class="service-heading"><span class="service-mark remna-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#shield-check"></use></svg></span><div><h3>VPN-маршрут</h3><p>Маршрут исходящих подключений</p></div></div>
+                <label>TUN-интерфейс<input name="vpn_interface" placeholder="Например, dpvpn0" maxlength="32"></label>
+                <p class="note">Оставь поле пустым, чтобы использовать системный маршрут.</p>
+              </section>
+            </div>
+            <div class="settings-save"><span class="settings-status" id="settings-status" role="status">Загрузка настроек…</span><button class="primary">Сохранить настройки</button></div>
+          </form>
+          <div class="section-head cdn-section-head"><h2>CDN для LTE</h2></div>
+          <div class="integration-grid">
+            <form class="integration-card" data-cdn-provider="yandex">
+              <div class="service-heading"><span class="service-mark check-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#cloud"></use></svg></span>
+                <div><h3>Yandex Cloud CDN</h3><p class="cdn-status" role="status">Проверяю…</p></div></div>
+              <label>ID каталога<input name="folder_id" required maxlength="64" spellcheck="false"></label>
+              <label>JSON авторизованного ключа<textarea name="authorized_key" required maxlength="20000" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+              <p class="note">Ключ сервисного аккаунта с правами на CDN и Certificate Manager.</p>
+              <div class="rw-actions"><button type="submit" class="secondary">Подключить</button><button type="button" class="secondary cdn-disconnect hidden">Отключить</button></div>
+            </form>
+            <form class="integration-card" data-cdn-provider="vk">
+              <div class="service-heading"><span class="service-mark mcp-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#cloud"></use></svg></span>
+                <div><h3>VK Cloud CDN</h3><p class="cdn-status" role="status">Проверяю…</p></div></div>
+              <label>ID проекта OpenStack<input name="project_id" required maxlength="64" spellcheck="false"></label>
+              <label>Имя пользователя API<input name="username" required maxlength="512" autocomplete="off"></label>
+              <label>Пароль API<input name="password" type="password" required maxlength="512" autocomplete="new-password"></label>
+              <div class="form-row">
+                <label>Регион <span class="optional">(необязательно)</span><input name="region" placeholder="RegionOne" maxlength="64" spellcheck="false"></label>
+                <label>Цель CNAME <span class="optional">(из кабинета)</span><input name="delivery_target" maxlength="253" spellcheck="false"></label>
+              </div>
+              <div class="rw-actions cdn-form-actions"><button type="submit" class="secondary">Подключить</button><button type="button" class="secondary cdn-disconnect hidden">Отключить</button></div>
+            </form>
+          </div>
+        </article>
+        <article class="panel settings-panel mcp-settings">
+          <div class="section-head"><h2>Доступ для MCP-клиентов</h2></div>
+          <div class="service-heading"><span class="service-mark mcp-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#plug"></use></svg></span><div><h3>Model Context Protocol</h3><p>Подключение инструментов панели</p></div></div>
+          <div class="config-code"><code id="mcp-endpoint">http://127.0.0.1:8765/mcp<br>Streamable HTTP · Bearer token</code></div>
+          <div class="rw-actions"><button class="secondary" id="mcp-token-create"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#key-round"></use></svg> Создать / заменить токен</button></div>
+          <label class="hidden" id="mcp-token-wrap">Новый MCP-токен<input id="mcp-token-value" readonly></label>
+          <p class="note">Сохрани новый токен в конфигурации клиента. Замена отключит клиентов со старым токеном.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+  <dialog id="chat-delete-dialog" aria-labelledby="chat-delete-title" aria-describedby="chat-delete-description">
+    <form id="chat-delete-form">
+      <div class="dialog-head"><h2 id="chat-delete-title">Удалить чат?</h2></div>
+      <p class="note" id="chat-delete-description"></p>
+      <p class="note error-text hidden" id="chat-delete-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" id="chat-delete-cancel" autofocus>Отмена</button>
+        <button type="submit" class="danger-button" id="chat-delete-submit">Удалить</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="server-dialog" aria-labelledby="server-dialog-title"><form id="server-form"><div class="dialog-head"><h2 id="server-dialog-title">Новый сервер</h2><button type="button" class="icon-btn" id="close-dialog" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg></button></div>
+    <label>Название<input name="name" placeholder="Например, NL Amsterdam" required maxlength="80"></label><label>IP-адрес или домен<input name="address" placeholder="203.0.113.10" required maxlength="255"></label>
+    <div class="form-row"><label>Роль<select name="role"><option value="node">Нода</option><option value="panel">Панель</option><option value="other">Другое</option></select></label><label>SSH-порт<input name="ssh_port" type="number" value="22" min="1" max="65535" required></label></div>
+    <div class="form-row"><label>SSH-логин<input name="ssh_user" placeholder="root" autocomplete="username" required maxlength="80"></label><label>Способ входа<select name="ssh_auth_method" class="auth-mode"><option value="password">Пароль</option><option value="key">SSH-ключ</option></select></label></div>
+    <label class="password-fields">SSH-пароль<input name="ssh_password" type="password" placeholder="Пароль сервера" autocomplete="new-password"></label>
+    <div class="key-fields hidden"><label>Приватный ключ OpenSSH<textarea name="ssh_private_key" rows="6" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label><label>Пароль ключа <span class="optional">если задан</span><input name="ssh_key_passphrase" type="password" autocomplete="new-password"></label></div>
+    <label>Заметка<input name="notes" placeholder="Регион, провайдер и т. п." maxlength="200"></label><div class="dialog-actions"><button type="button" class="secondary" id="cancel">Отмена</button><button class="primary">Сохранить сервер</button></div>
+    <div class="note">Пароль или приватный ключ шифруется перед сохранением. Поддерживаются ключи OpenSSH ED25519, RSA и ECDSA.</div>
+  </form></dialog><div class="toast" id="toast" role="status"></div>
+  <dialog id="credentials-dialog" aria-labelledby="credentials-dialog-title"><form id="credentials-form"><div class="dialog-head"><h2 id="credentials-dialog-title">Изменить SSH-доступ</h2><button type="button" class="icon-btn" id="credentials-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg></button></div><input type="hidden" name="server_id"><label>SSH-логин<input name="ssh_user" required maxlength="80"></label><label>Способ входа<select name="ssh_auth_method" class="auth-mode"><option value="password">Пароль</option><option value="key">SSH-ключ</option></select></label><label class="password-fields">Новый пароль<input name="ssh_password" type="password" autocomplete="new-password" placeholder="Оставь пустым, чтобы не менять"></label><div class="key-fields hidden"><label>Новый приватный ключ<textarea name="ssh_private_key" rows="6" placeholder="Оставь пустым, чтобы сохранить текущий ключ"></textarea></label><label>Пароль ключа<input name="ssh_key_passphrase" type="password" autocomplete="new-password" placeholder="Не меняй, если оставляешь текущий ключ"></label></div><div class="note">Секреты не показываются повторно и перед сохранением шифруются.</div><div class="dialog-actions"><button type="button" class="secondary" id="credentials-cancel">Отмена</button><button class="primary">Сохранить доступ</button></div></form></dialog>
+  <dialog id="rw-editor" class="rw-editor" aria-labelledby="rw-editor-title"><form id="rw-editor-form"><div class="dialog-head"><h2 id="rw-editor-title">Объект Remnawave</h2><button type="button" class="icon-btn" id="rw-editor-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg></button></div><p class="rw-hint" id="rw-editor-hint"></p><label>JSON объекта<textarea id="rw-json" spellcheck="false" rows="20" required></textarea></label><div class="dialog-actions"><button type="button" class="secondary hidden" id="rw-delete">Удалить</button><button type="button" class="secondary" id="rw-editor-cancel">Отмена</button><button class="primary">Сохранить в Remnawave</button></div></form></dialog>
+  <dialog id="ai-editor" aria-labelledby="ai-editor-title"><form id="ai-form"><div class="dialog-head"><h2 id="ai-editor-title">Новое подключение</h2><button type="button" class="icon-btn" id="ai-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#x"></use></svg></button></div><input type="hidden" name="id"><fieldset id="ai-providers"><legend>Провайдер</legend><div class="provider-options"><label class="provider-option"><input class="sr-only" type="radio" name="provider" value="openai" checked required><span class="service-mark openai-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#brand-openai"></use></svg></span><span>OpenAI</span></label><label class="provider-option"><input class="sr-only" type="radio" name="provider" value="anthropic" required><span class="service-mark claude-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#brand-claude"></use></svg></span><span>Anthropic</span></label><label class="provider-option"><input class="sr-only" type="radio" name="provider" value="openai-compatible" required><span class="service-mark mcp-mark"><svg class="icon" aria-hidden="true"><use href="/vendor/icons/sprite.svg#code-xml"></use></svg></span><span>Другой API</span></label></div></fieldset><label>Название<input name="label" placeholder="Например, OpenRouter" required maxlength="80"></label><label>Base URL<input name="base_url" type="url" placeholder="https://api.openai.com/v1" required maxlength="500"></label><label>API key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-… · при редактировании пустое поле сохраняет текущий ключ"></label><div class="note">При сохранении панель загрузит каталог моделей. Выбрать модель можно в чате.</div><div class="dialog-actions"><button type="button" class="secondary" id="ai-cancel">Отмена</button><button class="primary">Сохранить</button></div></form></dialog>
+  <script src="/vendor/xterm/xterm.js"></script><script src="/vendor/xterm/addon-fit.js"></script>
+  <script src="/select-ui.js"></script>
+  <script src="/app.js"></script>
+</body></html>

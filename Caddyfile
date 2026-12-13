@@ -1,0 +1,21 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+{$PANEL_PUBLIC_ORIGIN} {
+	tls internal
+	header Strict-Transport-Security "max-age=31536000"
+
+	@private path /mcp /mcp/* /auth/setup
+	handle @private {
+		respond 404
+	}
+	handle /ssh {
+		reverse_proxy 127.0.0.1:8766
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8765
+	}
+}
